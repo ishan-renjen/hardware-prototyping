@@ -6,6 +6,7 @@ import grpc
 import numpy as np
 
 import alphafold_blocks
+import arithmetic_units
 import unary_sim_pb2
 import unary_sim_pb2_grpc
 
@@ -97,6 +98,10 @@ COMPONENTS = {
         "jit_triangle_multiplication_incoming": alphafold_blocks.triangle_multiplication("kjc,kic->ijc"),
         "jit_outer_product_mean": alphafold_blocks.outer_product_mean,
     }),
+    # Bit-level arithmetic units (see arithmetic_units.py). Two operands each.
+    5: Component(5, "ripple_adder", arithmetic_units.ADDER_MODULES),
+    6: Component(6, "ripple_subtractor", arithmetic_units.SUBTRACTOR_MODULES),
+    7: Component(7, "array_multiplier", arithmetic_units.MULTIPLIER_MODULES),
 }
 
 class Gateway(unary_sim_pb2_grpc.SimulatorServicer):
@@ -121,14 +126,15 @@ class Gateway(unary_sim_pb2_grpc.SimulatorServicer):
         log.debug("device %d seq %d: %s", comp.id, request.seq, request.module)
         try:
             outputs = comp.run(request.module, inputs)
-        except Exception as e:  # wrong arity or operand shapes for this module
+        except Exception as e:  # wrong arity, dtypes or operand shapes for this module
             context.abort(grpc.StatusCode.INVALID_ARGUMENT,
                           f"{request.module} on device {comp.id} rejected its inputs: {e}")
         try:
             encoded = [encode(o) for o in outputs]
-        except ValueError as e:
+        except ValueError as e:  # output dtype the wire format can't carry
             context.abort(grpc.StatusCode.INTERNAL, f"{request.module} on device {comp.id}: {e}")
-        return unary_sim_pb2.ExecuteResponse(outputs=encoded, device=request.device, seq=request.seq)
+        return unary_sim_pb2.ExecuteResponse(
+            outputs=encoded, device=request.device, seq=request.seq)
 
 def serve(port=50051):
     server = grpc.server(

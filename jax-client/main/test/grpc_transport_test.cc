@@ -3,6 +3,10 @@
 //   device 1 "scaler" -> jit_times_two
 //   device 2 "vector" -> jit_dot, jit_matvec, ...
 //   device 3 "trimul" -> jit_tri_mul, jit_tri_block, ...
+//   device 4 "alphafold" -> jit_transition, jit_triangle_multiplication_*, jit_outer_product_mean
+//   device 5 "ripple_adder"      -> jit_add
+//   device 6 "ripple_subtractor" -> jit_subtract
+//   device 7 "array_multiplier"  -> jit_multiply
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -52,7 +56,7 @@ namespace
         GrpcTransport transport(kGateway);
         auto devices = transport.ListDevices();
         ASSERT_TRUE(devices.ok()) << devices.status();
-        ASSERT_GE(devices->size(), 4u);  // the gateway may host further devices
+        ASSERT_GE(devices->size(), 8u);  // the gateway may host further devices
         EXPECT_EQ((*devices)[0].id, 0);
         EXPECT_EQ((*devices)[0].kind, "adder");
         EXPECT_EQ((*devices)[0].modules, std::vector<std::string>{"jit_add_one"});
@@ -62,6 +66,34 @@ namespace
         EXPECT_EQ((*devices)[2].kind, "vector");
         EXPECT_EQ((*devices)[3].id, 3);
         EXPECT_EQ((*devices)[3].kind, "trimul");
+        EXPECT_EQ((*devices)[4].kind, "alphafold");
+        EXPECT_EQ((*devices)[5].id, 5);
+        EXPECT_EQ((*devices)[5].kind, "ripple_adder");
+        EXPECT_EQ((*devices)[5].modules, std::vector<std::string>{"jit_add"});
+        EXPECT_EQ((*devices)[6].kind, "ripple_subtractor");
+        EXPECT_EQ((*devices)[7].kind, "array_multiplier");
+    }
+
+    TEST(GrpcTransportTest, RippleAdderWrapsInt32)
+    {
+        GrpcTransport transport(kGateway);
+        std::vector<int32_t> a = {2147483647, -2147483648, -1, 20};
+        std::vector<int32_t> b = {1, -1, 1, 22};
+        std::vector<int64_t> dims = {4};
+        auto view = [&](const std::vector<int32_t> &x)
+        {
+            return TensorView{"s32", dims,
+                              absl::MakeConstSpan(reinterpret_cast<const uint8_t *>(x.data()),
+                                                  x.size() * sizeof(int32_t))};
+        };
+        TensorView in[] = {view(a), view(b)};
+        auto sum = RunSync(transport, /*device=*/5, /*seq=*/0, "jit_add", in);
+        ASSERT_TRUE(sum.ok()) << sum.status();
+        ASSERT_EQ(sum->size(), 1u);
+        EXPECT_EQ((*sum)[0].dtype, "s32");
+        std::vector<int32_t> got((*sum)[0].data.size() / sizeof(int32_t));
+        std::memcpy(got.data(), (*sum)[0].data.data(), (*sum)[0].data.size());
+        EXPECT_EQ(got, (std::vector<int32_t>{-2147483648, 2147483647, 0, 42}));
     }
 
     TEST(GrpcTransportTest, TwoOperandModuleUnbatchedAndBatched)
@@ -142,7 +174,8 @@ namespace
         std::vector<int64_t> dims = {1};
         TensorView in = F32View(x, dims);
 
-        auto result = RunSync(transport, /*device=*/7, /*seq=*/0, "jit_add_one", absl::MakeConstSpan(&in, 1));
+        // Ids 0-7 are taken (7 is the array multiplier); 99 is not a device.
+        auto result = RunSync(transport, /*device=*/99, /*seq=*/0, "jit_add_one", absl::MakeConstSpan(&in, 1));
         EXPECT_EQ(result.status().code(), absl::StatusCode::kNotFound);
     }
 
