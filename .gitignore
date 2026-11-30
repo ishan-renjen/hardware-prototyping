@@ -10,3 +10,9 @@ third_party/
 alphafold_params/
 alphafold_inputs/
 alphafold_outputs/
+timesim/build/
+.venv/
+timesim/output/
+synth/lib/
+synth/build/
+.DS_Store

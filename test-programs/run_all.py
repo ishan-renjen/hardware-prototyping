@@ -12,11 +12,16 @@ Stages:
   6. combined       AlphaFold pair update across arithmetic + alphafold devices (combined_test.py)
   7. haiku, torch   framework adapters on the trimul device   (needs dm-haiku / torch + torchax)
   8. alphafold      AlphaFold 2 Evoformer blocks  (needs the alphafold submodule)
+  9. timesim        gate-level timing simulation of devices 5-7 in Icarus Verilog
+                    (timesim/run_timesim.py; needs iverilog, writes waveform PNGs)
+ 10. af-timesim     AlphaFold timesim for ubiquitin, all 960 steps executed on the device models
+                    (timesim/alphafold_timesim.py --execute; prints pass summaries only)
 A stage whose optional dependency is missing is reported as SKIP, not FAIL.
 """
 import argparse
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -36,11 +41,17 @@ STAGES = [
     ("haiku", [sys.executable, "haiku_test.py"], ["haiku"], False),
     ("torch", [sys.executable, "torch_test.py"], ["torch", "torchax"], False),
     ("alphafold", [sys.executable, "alphafold_blocks_test.py"], ["haiku", "ml_collections"], False),
+    ("timesim", [sys.executable, os.path.join(REPO, "timesim", "run_timesim.py")],
+     ["grpc", "iverilog"], True),
+    ("af-timesim", [sys.executable, os.path.join(REPO, "timesim", "alphafold_timesim.py"),
+                    "ubiquitin", "--execute", "--every", "0"], ["numpy"], False),
 ]
 
 
 def missing(modules):
-    gone = [m for m in modules if importlib.util.find_spec(m) is None]
+    gone = [m for m in modules if m != "iverilog" and importlib.util.find_spec(m) is None]
+    if "iverilog" in modules and not (shutil.which("iverilog") and shutil.which("vvp")):
+        gone.append("iverilog (Icarus Verilog)")
     if "ml_collections" in modules and not os.path.isfile(
             os.path.join(REPO, "alphafold", "alphafold", "model", "modules.py")):
         gone.append("alphafold submodule (git submodule update --init)")
@@ -49,7 +60,7 @@ def missing(modules):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--quick", action="store_true", help="only the core stages (1-6)")
+    parser.add_argument("--quick", action="store_true", help="skip the haiku, torch and alphafold stages")
     parser.add_argument("--only", nargs="+", metavar="STAGE", help="run just these stages")
     parser.add_argument("-v", "--verbose", action="store_true", help="show each stage's output")
     args = parser.parse_args()
