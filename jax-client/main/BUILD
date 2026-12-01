@@ -1,7 +1,7 @@
 load("@grpc//bazel:cc_grpc_library.bzl", "cc_grpc_library")
 load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-#==================================================PROTOBUFS============================================================
+# protobufs
 proto_library(
     name = "unary_sim_proto",
     srcs = ["proto/unary_sim.proto"],
@@ -18,7 +18,7 @@ cc_grpc_library(
     grpc_only = True,
     deps = [":unary_sim_cc_proto"],
 )
-#==================================================PJRT-HARDWARE INTERFACE==================================================
+# PJRT-hardware interface
 cc_library(
     name = "transport",
     hdrs = ["inc/transport.h"],
@@ -40,7 +40,7 @@ cc_library(
         "@grpc//:grpc++",
     ],
 )
-#==================================================PJRT BACKEND==================================================
+# PJRT backend
 cc_library(
     name = "fpga_client",
     srcs = ["src/pjrt_fpga_client.cc"],
@@ -70,7 +70,7 @@ cc_library(
     ],
 )
 
-#==================================================JAX PLUGIN==================================================
+# JAX plugin
 cc_binary(
     name = "pjrt_c_api_prototype_plugin.so",
     srcs = ["src/pjrt_wrapper.cc"],
@@ -89,7 +89,7 @@ cc_binary(
         "@xla//xla/pjrt/c:pjrt_c_api_wrapper_impl",
     ],
 )
-#==================================================UNIT TESTS==================================================
+# unit tests
 cc_test(
     name = "fpga_client_test",
     size = "small",

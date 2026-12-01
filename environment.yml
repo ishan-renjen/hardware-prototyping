@@ -32,8 +32,9 @@ dependencies:
   - xorg-xorgproto=2025.1=h47b2149_0
   - xz=5.8.4=h140a991_0
   - zlib=1.3.2=h47b2149_0
+  - conda-forge::iverilog
+  - conda-forge::matplotlib
   - pip:
-      - --extra-index-url https://download.pytorch.org/whl/cpu
       - absl-py==2.5.1
       - astunparse==1.6.3
       - biopython==1.88
@@ -93,8 +94,6 @@ dependencies:
       - tabulate==0.10.0
       - tensorflow-cpu==2.21.0
       - termcolor==3.3.0
-      - torch==2.12.0+cpu
-      - torchax==0.0.13
       - typing-extensions==4.16.0
       - urllib3==2.8.0
       - wrapt==2.5.2

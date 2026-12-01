@@ -1,15 +1,10 @@
-"""The bit-level arithmetic units (devices 5-7) driven from JAX through the plugin.
-
-Every call uses check=True, so a hardware result that differs from JAX on the CPU
-raises. Integer results must match exactly, including int32 wraparound.
-"""
+"""RTL units (devices 5-7) from JAX, checked bit-exact against the CPU."""
 import jax
 import jax.numpy as jnp
 import numpy as np
 from offload import offload
 
-# rtol=atol=0: the units are expected to be bit-exact for int32 and to round like
-# the CPU for f32/f16.
+# bit-exact int32
 @offload(kind='ripple_adder', program='add', check=True, rtol=0, atol=0)
 def add(x, y): return x + y
 
@@ -33,19 +28,11 @@ big = jnp.int32(2**31 - 1)
 print(f"add(INT32_MAX, 1) = {add(big, jnp.int32(1))}")
 print(f"multiply(65536, 65536) = {multiply(jnp.int32(65536), jnp.int32(65536))}")
 
-for dtype in (jnp.float32, jnp.float16):
-    x = jnp.linspace(-2, 2, 5, dtype=dtype)
-    y = jnp.asarray(0.75, dtype=dtype)
-    for label, unit in UNITS:
-        got = unit(x, y)
-        assert got.dtype == dtype, (label, got.dtype)
-    print(f"{jnp.dtype(dtype).name}, scalar broadcast: ok")
-
-# Broadcasting a column against a row, as in AlphaFold's relative-position feature.
+# broadcast, as in relpos
 idx = jnp.arange(5, dtype=jnp.int32)
 print(f"subtract(idx[:, None], idx[None, :]):\n{subtract(idx[:, None], idx[None, :])}")
 
-# The same units inside JAX transformations: each line is one or more device calls.
+# inside JAX transformations
 X = jnp.arange(12, dtype=jnp.int32).reshape(3, 4)
 Y = jnp.full((3, 4), -5, dtype=jnp.int32)
 np.testing.assert_array_equal(jax.vmap(add)(X, Y), X + Y)

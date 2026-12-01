@@ -1,21 +1,4 @@
-"""Haiku adapter for offload: run chosen Haiku modules on a prototype hardware device
-without editing them.
-
-def match(context):  # context is Haiku's MethodContext
-    if isinstance(context.module, TriBlock) and context.method_name == "__call__":
-        return "tri_block"  # program name on the device
-
-def model(z):
-    with offload_haiku_modules(match, kind="trimul"):
-        return Trunk()(z)
-
-The core offload decorator knows nothing about Haiku. This adapter reduces a module
-call to what the core needs: a pure function plus its weights as one dict operand.
-The device therefore receives the module's parameters first, in order of their full
-Haiku name, followed by the call's array arguments: positional ones in order, then
-keyword ones in the order the caller wrote them. Arguments that hold no arrays
-(e.g. is_training=False) are not sent; they are fixed into the offloaded function.
-Modules that use Haiku state or random numbers are not supported."""
+"""Runs matched Haiku modules on a prototype device; weights go first, by full Haiku name."""
 
 import contextlib
 import threading
@@ -36,14 +19,7 @@ def _has_arrays(value):
 
 @contextlib.contextmanager
 def _without_custom_getters():
-    """Suspends hk.custom_getter contexts that are active around the offloaded call.
-
-    Haiku keeps custom getters in one per-thread stack rather than per transform, so
-    a getter installed by the outer model (AlphaFold's layer_stack slices stacked
-    weights this way) would also fire inside the private transform below and process
-    weights that were already processed once. Haiku has no public way to suspend
-    them, hence the private import (also used to re-read parameters below).
-    """
+    """Suspends outer hk.custom_getters (e.g. layer_stack slicing) around the private transform."""
     stack = hk_base.param_getter_stack
     suspended = []
     while stack:
@@ -64,11 +40,7 @@ def _nest(flat):
 
 
 def offload_haiku_modules(match, **offload_kwargs):
-    """Context manager for use inside an hk.transform-ed function.
-
-    match(context) returns the program name for module calls that should run on the
-    device, or None to leave a call alone. Other keyword arguments go to offload().
-    """
+    """Context manager: match(context) returns the device program name, or None."""
     wrappers = {}
     reentry = threading.local()  # set while the module runs on behalf of the pure function
 
@@ -77,15 +49,14 @@ def offload_haiku_modules(match, **offload_kwargs):
         if program is None:
             return next_fun(*args, **kwargs)
 
-        # Split the call into operands (anything holding arrays) and static values.
+        # operands vs static values
         operands = []
         arg_slots = [_OPERAND if _has_arrays(a) else a for a in args]
         kwarg_slots = {k: _OPERAND if _has_arrays(v) else v for k, v in kwargs.items()}
         operands.extend(a for a in args if _has_arrays(a))
         operands.extend(v for v in kwargs.values() if _has_arrays(v))
 
-        # Find out which parameters this call reads by running it once. The run is only
-        # traced; its result is unused, so under jit it costs nothing at run time.
+        # trace once to record which params the call reads
         read = {}
 
         def record(next_getter, value, getter_context):
@@ -95,10 +66,7 @@ def offload_haiku_modules(match, **offload_kwargs):
         with hk.custom_getter(record):
             next_fun(*args, **kwargs)
 
-        # Fetch those parameters here, as the module would see them (e.g. sliced per
-        # layer by a layer_stack getter). Values captured during the run above cannot
-        # be used: a module may read its weights inside a nested scan, where they are
-        # tracers that must not leave that scan.
+        # re-read params as the module sees them
         frame_params = hk_base.current_frame().params
         seen = {}
         for full_name, getter_context in read.items():
@@ -109,8 +77,7 @@ def offload_haiku_modules(match, **offload_kwargs):
             seen[full_name] = value
 
         def pure(params, *inputs):
-            # Call through the module (not orig_method) so its name scope is entered and
-            # submodules resolve to the same parameter names as in the outer model.
+            # call through the module so param names match
             def call(*a):
                 a = iter(a)
                 call_args = [next(a) if slot is _OPERAND else slot for slot in arg_slots]

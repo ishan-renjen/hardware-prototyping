@@ -73,7 +73,7 @@ namespace xla
             return absl::OkStatus();
         }
     } // namespace
-    //======================================PrototypeDeviceDescription=======================================
+    // PrototypeDeviceDescription
     PrototypeDeviceDescription::PrototypeDeviceDescription(int id, std::string kind)
         : id_(id),
           device_kind_(std::move(kind)),
@@ -81,8 +81,7 @@ namespace xla
           to_string_(absl::StrCat("PrototypeDevice(", id, ")"))
     {
     } // PrototypeDeviceDescription::PrototypeDeviceDescription()
-    //=======================================================================================================
-    //============================================PrototypeDevice============================================
+    // PrototypeDevice
     PrototypeDevice::PrototypeDevice(int id, std::string kind, std::vector<std::string> modules, std::shared_ptr<Transport> transport)
         : description_(id, std::move(kind)),
           modules_(std::move(modules)),
@@ -95,8 +94,7 @@ namespace xla
         CHECK(memory_space_ == nullptr);
         memory_space_ = memory_space;
     } // void PrototypeDevice::AttachMemorySpace()
-    //=======================================================================================================
-    //============================================PrototypeClient============================================
+    // PrototypeClient
     PrototypeClient::PrototypeClient(int process_index, std::vector<std::unique_ptr<PrototypeDevice>> devices, size_t num_threads) : process_index_(process_index), owned_devices_(std::move(devices))
     {
         for (const std::unique_ptr<PrototypeDevice> &device : owned_devices_)
@@ -201,8 +199,7 @@ namespace xla
 
         return std::make_unique<PrototypeLoadedExecutable>(std::shared_ptr<HloModule>(std::move(hlo)), device, std::move(options));
     } // PrototypeClient::CompileAndLoad()
-    //=======================================================================================================
-    //=========================================PrototypeMemorySpace==========================================
+    // PrototypeMemorySpace
     PrototypeMemorySpace::PrototypeMemorySpace(int id, PjRtDevice *device) : id_(id),
                                                                              device_(device),
                                                                              debug_string_(absl::StrCat("PrototypeMemorySpace(id=", id,
@@ -210,8 +207,7 @@ namespace xla
                                                                              to_string_(absl::StrCat("PrototypeMemorySpace(", id, ")"))
     {
     } // PrototypeMemorySpace::PrototypeMemorySpace()
-    //=======================================================================================================
-    //============================================PrototypeBuffer============================================
+    // PrototypeBuffer
     void PrototypeBuffer::Delete()
     {
         absl::MutexLock lock(mu_);
@@ -235,7 +231,7 @@ namespace xla
         std::shared_ptr<BufferState> st = state();
         if (st == nullptr)
         {
-            // Exact text matters: the base class's BlockHostUntilReady matches on it.
+            // exact text: BlockHostUntilReady matches on it
             return Future<>(absl::InvalidArgumentError("GetReadyFuture() called on deleted or donated buffer"));
         }
         return st->ready;
@@ -289,8 +285,7 @@ namespace xla
             });
         return std::move(done);
     }
-    //=======================================================================================================
-    //=======================================PrototypeLoadedExecutable=======================================
+    // PrototypeLoadedExecutable
     PrototypeLoadedExecutable::PrototypeLoadedExecutable(std::shared_ptr<HloModule> hlo_module,
                                                      PrototypeDevice *device,
                                                      CompileOptions compile_options)
@@ -432,5 +427,4 @@ namespace xla
     {
         return ExecuteSharded(argument_handles, device, options, returned_future, fill_future);
     } // ExecutePortable()
-    //=======================================================================================================
 } // namespace xla

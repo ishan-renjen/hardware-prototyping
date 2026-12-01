@@ -1,22 +1,4 @@
-"""Renders an AlphaFold structure (PDB) to a PNG: cartoon views, confidence and distance map.
-
-python alphafold_render.py ubiquitin                       # alphafold_outputs/ubiquitin/{device,host}.pdb
-python alphafold_render.py model.pdb [-o out.png] [--residues 1-76] [--compare other.pdb]
-
-Panels:
-  * two cartoon views of the backbone (front, and turned 90 degrees), coloured by
-    pLDDT in AlphaFold's colour bands. Helices and strands come from a small
-    DSSP-style backbone hydrogen-bond calculation.
-  * per-residue pLDDT with the secondary-structure track under it
-  * the C-alpha distance map: what the Evoformer's pair representation is
-    trained to predict (the distogram head)
-With --compare (or for an alphafold_run.py output, which has host.pdb and
-device.pdb), a third view shows the per-residue deviation between the two
-structures after superposition, i.e. what running the blocks on the device changed.
-
-Reads pLDDT from the B-factor column, as AlphaFold and alphafold_run.py write it.
-Needs numpy and matplotlib only.
-"""
+"""Renders a PDB (pLDDT in B-factors) to a PNG: cartoons, pLDDT track, distance map."""
 import argparse
 import os
 import sys
@@ -45,7 +27,7 @@ THREE_TO_ONE = dict(ALA="A", ARG="R", ASN="N", ASP="D", CYS="C", GLN="Q", GLU="E
                     TYR="Y", VAL="V")
 
 
-# ---------------------------------------------------------------------- reading
+# reading
 def read_pdb(path, residues=None):
     """First chain's amino acids with a full backbone: dict of arrays."""
     res = {}
@@ -79,7 +61,7 @@ def sequence(s):
     return "".join(THREE_TO_ONE.get(n, "X") for n in s["name"])
 
 
-# ----------------------------------------------------------- secondary structure
+# secondary structure
 def secondary_structure(s):
     """DSSP-style H (alpha helix), G (3-10 helix), E (strand) or '-' per residue."""
     n = len(s["CA"])
@@ -88,7 +70,7 @@ def secondary_structure(s):
     co = C[:-1] - O[:-1]
     H[1:] = N[1:] + co / np.linalg.norm(co, axis=1, keepdims=True)
     dist = lambda a, b: np.linalg.norm(a[:, None] - b[None], axis=-1)  # noqa: E731
-    # Kabsch-Sander energy for C=O of i accepting from N-H of j (kcal/mol).
+    # Kabsch-Sander H-bond energy (kcal/mol)
     energy = 0.084 * 332 * (1 / dist(O, N) + 1 / dist(C, H) - 1 / dist(O, H) - 1 / dist(C, N))
     hb = energy < -0.5
     no_donor = np.array([name == "PRO" for name in s["name"]])
@@ -141,7 +123,7 @@ def runs(ss, codes):
     return out
 
 
-# ----------------------------------------------------------------------- geometry
+# geometry
 def kabsch(mobile, target):
     """Rotation R and translation t with mobile @ R + t ~ target."""
     mc, tc = mobile.mean(0), target.mean(0)
@@ -176,7 +158,7 @@ def spline(points, per=10):
     return np.array(out), np.array(pos)
 
 
-# -------------------------------------------------------------------- drawing
+# drawing
 def plddt_color(v):
     return next(c for lo, c, _ in PLDDT_BANDS if v >= lo)
 
@@ -349,9 +331,7 @@ def render(s, out, title, compare=None, compare_label="host"):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n")[0],
-                                formatter_class=argparse.RawDescriptionHelpFormatter,
-                                epilog=__doc__.split("\n\n", 1)[1])
+    p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("structure", help="a PDB file, or a name under alphafold_outputs/ (uses device.pdb vs host.pdb)")
     p.add_argument("-o", "--out", help="PNG to write (default: next to the PDB)")
     p.add_argument("--residues", help="residue range to keep, e.g. 1-76")

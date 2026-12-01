@@ -1,13 +1,4 @@
-"""Wall time of the RTL arithmetic units (devices 5-7) through the plugin, and an 8-vector proof.
-
-    ARITH_BACKEND=rtl python grpc-server/server.py &     # devices 5-7 = rtl/ in Icarus Verilog
-    python test-programs/arith_bench.py [--repeats 20]
-
-1. For each unit, one jitted call on a random int32 vector of 32, timed three ways:
-   JAX on the CPU (no co-simulation), co-simulation with the JAX program on the host (CPU),
-   and co-simulation with it on the GPU. 3 warm-up calls, then the median of the timed ones.
-2. 8 test vectors through each unit, printed next to JAX on the CPU.
-"""
+"""RTL units: JAX CPU vs co-sim (hardware sim vs remaining), plus an 8-vector check."""
 import argparse
 import os
 import re
@@ -39,9 +30,7 @@ def timed(fn, device, a, b, repeats, warmup=3):
 
 
 def device_compute(kind, n):
-    """Per-call compute time (s) of the last n calls, from the device process's own log.
-
-    Assumes the gateway runs on this machine and nothing else called the device meanwhile."""
+    """Device compute time (s) of the last n calls, from its log."""
     dev = next(d.id for d in jax.devices("prototype") if d.device_kind == kind)
     with open(os.path.join(REPO, "grpc-server", "logs", f"device{dev}.log")) as f:
         ms = [float(m[1]) for m in re.finditer(r" compute ([0-9.]+) ms", f.read())]
@@ -55,9 +44,7 @@ def main():
 
     rng = np.random.default_rng(0)
     a, b = (rng.integers(-2**31, 2**31, 32, dtype=np.int64).astype(np.int32) for _ in range(2))
-    print(f"wall time per call, int32[32] operands after JIT warm-ups")
-    # print("   co-sim on the host (CPU), split into the device's hardware simulation (timed by the device")
-    # print("   process) and the rest: JAX, plugin, gRPC to the gateway and on to the device, (de)serialisation")
+    print("wall time per call, int32[32] operands after JIT warm-ups")
     print(f"   {'unit':<10} {'JAX CPU':>11} | {'co-sim total':>13} {'hardware sim':>13} {'remaining':>11} {'sim share':>10}")
     for name, kind, _, op in UNITS:
         want, cpu_t = timed(op, CPU, a, b, args.repeats)

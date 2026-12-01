@@ -1,23 +1,5 @@
-"""The simulated devices, one entry per device id. Each runs as its own process (device.py).
-
-DEVICES maps a JAX device id to (kind, factory). factory() returns that device's
-{module name: implementation}; it imports its model code only when called, so the
-gateway (server.py) can list the device ids without loading any device model.
-"""
-import os
+"""Device registry: id -> (kind, factory returning that device's modules)."""
 import threading
-
-import numpy as np
-
-
-def module(signature, fn):
-    """A hardware module described by its per-sample signature (NumPy gufunc syntax).
-
-    fn computes one sample. Leading batch dimensions, as sent by a vmapped client
-    call, are looped over one sample at a time; an operand sent without batch
-    dimensions (e.g. weights) is reused for every sample.
-    """
-    return np.vectorize(fn, signature=signature)
 
 
 class Component:
@@ -41,40 +23,12 @@ class Component:
             self._expected_seq = max(self._expected_seq, seq + 1)
 
     def run(self, module, inputs):
-        with self._lock:  # one hardware instance: one transaction at a time
+        with self._lock:  # one transaction at a time
             outs = self.modules[module](*inputs)
         return outs if isinstance(outs, tuple) else (outs,)
 
 
-def tri_block(left_b, left_w, out_b, out_w, right_b, right_w, z):
-    """A whole model block: two projections, a triangle contraction, an output projection.
-
-    The client sends a block's weights first, in name order, then its input.
-    """
-    a = z @ left_w + left_b
-    b = z @ right_w + right_b
-    return np.einsum("ikc,jkc->ijc", a, b, optimize=True) @ out_w + out_b
-
-
-def tri_block_torch(left_b, left_w, out_b, out_w, right_b, right_w, z):
-    # torch.nn.Linear stores its weight as (out, in)
-    return tri_block(left_b, left_w.T, out_b, out_w.T, right_b, right_w.T, z)
-
-
-def _vector():
-    return {
-        "jit_vec_add": module("(n),(n)->(n)", np.add),
-        "jit_vec_mul": module("(n),(n)->(n)", np.multiply),
-        "jit_vec_gt": module("(n),(n)->(n)", np.greater),
-        "jit_dot": module("(n),(n)->()", np.dot),
-        "jit_axpy": module("(),(n),(n)->(n)", lambda a, x, y: a * x + y),
-        "jit_vec_sum": module("(n)->()", lambda x: x.sum(dtype=x.dtype)),
-        "jit_matvec": module("(n,m),(m)->(n)", np.matmul),
-    }
-
-
 def _alphafold():
-    # NumPy reference models of AlphaFold 2 blocks; replace each with the hardware model.
     import alphafold_blocks
     return {
         "jit_transition": alphafold_blocks.transition,
@@ -84,27 +38,16 @@ def _alphafold():
     }
 
 
-def _arith(attr):
-    # Bit-level arithmetic units, two operands each: the Python models in arithmetic_units.py,
-    # or with ARITH_BACKEND=rtl the Verilog in rtl/ simulated by Icarus Verilog (rtl_units.py).
+def _rtl(attr):
     def factory():
-        backend = __import__("rtl_units" if os.environ.get("ARITH_BACKEND") == "rtl" else "arithmetic_units")
-        return getattr(backend, attr)
+        import rtl_units
+        return getattr(rtl_units, attr)
     return factory
 
 
-# JAX device ids starting from 0
 DEVICES = {
-    0: ("adder", lambda: {"jit_add_one": lambda x: x + 1}),
-    1: ("scaler", lambda: {"jit_times_two": lambda x: x * 2}),
-    2: ("vector", _vector),
-    3: ("trimul", lambda: {
-        "jit_tri_mul": lambda a, b: np.einsum("ikc,jkc->ijc", a, b, optimize=True),
-        "jit_tri_block": tri_block,
-        "jit_tri_block_torch": tri_block_torch,
-    }),
     4: ("alphafold", _alphafold),
-    5: ("ripple_adder", _arith("ADDER_MODULES")),
-    6: ("ripple_subtractor", _arith("SUBTRACTOR_MODULES")),
-    7: ("array_multiplier", _arith("MULTIPLIER_MODULES")),
+    5: ("ripple_adder", _rtl("ADDER_MODULES")),
+    6: ("ripple_subtractor", _rtl("SUBTRACTOR_MODULES")),
+    7: ("array_multiplier", _rtl("MULTIPLIER_MODULES")),
 }

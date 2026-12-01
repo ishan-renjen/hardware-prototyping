@@ -1,19 +1,9 @@
 `timescale 1ns/1ps
 
-// One arithmetic unit for the gateway's RTL backend (rtl_units.py), so each of
-// devices 5-7 runs its own simulation. UNIT picks the unit:
-//   0 = ripple_adder (device 5), 1 = ripple_subtractor (device 6), 2 = array_multiplier (device 7)
-// Compile with -s tb_unit so the other units in the source list are not elaborated.
-//
-// Reads vectors "a b want" (hex, one per line; want comes from arithmetic_units.py),
-// applies one every PERIOD ns and writes the unit's output for each to the log, one
-// hex word per line. Prints MISMATCH for any output that differs from want.
-// The timing testbench for all three units is timesim/tb_arith_timing.v.
-//
-// plusargs: +vectors=<file> +log=<file> [+vcd=<file>]
+// one unit per simulation; UNIT 0 add, 1 sub, 2 mul
 module tb_unit;
     parameter integer UNIT = 0;
-    parameter real PERIOD = 20.0;  // ns per vector; must exceed the unit's slowest settle time
+    parameter real PERIOD = 20.0;  // ns per vector
 
     reg  [31:0] a, b;
     wire [31:0] y;
@@ -49,7 +39,7 @@ module tb_unit;
 
         count = 0; errors = 0;
         a = 32'd0; b = 32'd0;
-        #(PERIOD);  // let the all-zero reset state settle before the first vector
+        #(PERIOD);  // settle reset state
 
         while (!$feof(fd)) begin
             got = $fscanf(fd, "%h %h %h\n", va, vb, want);

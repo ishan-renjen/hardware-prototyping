@@ -1,13 +1,4 @@
-"""NumPy reference models of AlphaFold 2 Evoformer blocks.
-
-Each function is the server-side stand-in for one hardware block and doubles as its
-specification: replace the function with the hardware model and the client-side
-check (offload(check=True)) will tell you whether it still matches AlphaFold.
-
-Operand order is what the client sends: the block's weights sorted by their Haiku
-parameter name, then the block's inputs (act, mask). All tensors are float32.
-Class and line references are to alphafold/alphafold/model/modules.py.
-"""
+"""NumPy models of the AlphaFold 2 Evoformer blocks (weights by Haiku name, then act, mask)."""
 import numpy as np
 
 
@@ -30,24 +21,17 @@ def transition(
     transition1_weights,  # [c, 4c]
     transition2_bias,  # [c]
     transition2_weights,  # [4c, c]
-    act,  # [..., c]   pair: [N_res, N_res, 128]   MSA: [N_seq, N_res, 256]
-    mask,  # [...]     unused by the computation, sent because the module takes it
+    act,  # [..., c]
+    mask,  # [...] unused
 ):
-    """Transition (pair_transition and msa_transition), modules.py:515.
-
-    Every position is independent: LayerNorm -> Linear -> ReLU -> Linear.
-    """
+    """Transition: LayerNorm, Linear, ReLU, Linear (modules.py:515)."""
     x = layer_norm(act, input_layer_norm_scale, input_layer_norm_offset)
     hidden = np.maximum(x @ transition1_weights + transition1_bias, 0)
     return hidden @ transition2_weights + transition2_bias
 
 
 def triangle_multiplication(equation):
-    """TriangleMultiplication, modules.py:1358.
-
-    equation is "ikc,jkc->ijc" (outgoing edges) or "kjc,kic->ijc" (incoming edges);
-    everything else is identical between the two.
-    """
+    """TriangleMultiplication, outgoing or incoming by equation (modules.py:1358)."""
 
     def block(
         center_layer_norm_offset,  # [c]
@@ -95,12 +79,7 @@ def outer_product_mean(
     act,  # [N_seq, N_res, c_m], c_m = 256
     mask,  # [N_seq, N_res]
 ):
-    """OuterProductMean, modules.py:1600. MSA representation in, pair update out.
-
-    out[i, j, f] = (sum over sequences s and channels c, e of
-                    left[s, i, c] * right[s, j, e] * output_w[c, e, f]) + output_b[f],
-    divided by the number of sequences in which both i and j are unmasked.
-    """
+    """OuterProductMean: MSA in, pair update out (modules.py:1600)."""
     mask = mask[..., None]
     x = layer_norm(act, layer_norm_input_scale, layer_norm_input_offset)
     left = mask * (x @ left_projection_weights + left_projection_bias)

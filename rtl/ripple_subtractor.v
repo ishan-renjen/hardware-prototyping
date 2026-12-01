@@ -1,7 +1,6 @@
 `timescale 1ns/1ps
 
-// a - b on the ripple-carry adder (device 6, "ripple_subtractor"): invert b and
-// set the carry-in, i.e. a + ~b + 1 in two's complement.
+// a + ~b + 1 on the ripple-carry adder (device 6)
 module ripple_subtractor #(
     parameter WIDTH = 32
 ) (

@@ -1,27 +1,16 @@
-"""Per-module timing of AlphaFold's co-simulated Evoformer blocks: GPU vs through the plugin.
-
-    python test-programs/alphafold_profile.py ubiquitin [--repeats 10]     (gateway running)
-
-Replays the real operands alphafold_run.py saved (alphafold_outputs/<name>/traces/, weights
-then act and mask, in wire order) through the JAX version of each block
-(timesim/alphafold_jax.py) twice: compiled for the GPU, and offloaded to the 'alphafold'
-device through the PJRT plugin from a GPU program, as alphafold_run.py's device calls are.
-2 warm-up calls each, then the median of the timed calls.
-"""
+"""Per-block timing on real traced operands: GPU vs co-sim through the plugin."""
 import argparse
 import glob
 import os
 import statistics
-import sys
 import time
 
 import jax
 import numpy as np
+import alphafold_jax as aj
 from offload import offload
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(REPO, "timesim"))
-import alphafold_jax as aj  # noqa: E402
 
 MODULES = {"msa_transition": "transition", "outer_product_mean": "outer_product_mean",
            "triangle_multiplication_outgoing": "triangle_multiplication_outgoing",

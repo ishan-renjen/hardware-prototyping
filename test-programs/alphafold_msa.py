@@ -1,13 +1,4 @@
-"""Fetches a multiple sequence alignment (MSA) for one protein from the public
-ColabFold MMseqs2 server, for AlphaFold inputs.
-
-python alphafold_msa.py ubiquitin MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTLHLVLRLRGG
-
-The sequence is sent to a third-party service (api.colabfold.com), so use this for
-public proteins only. Results are cached in alphafold_inputs/<name>/, so the server
-is contacted once per protein. The service asks clients to identify themselves; set
-COLABFOLD_USER_AGENT (e.g. to a project name and contact address) to do so.
-"""
+"""Usage: python alphafold_msa.py NAME SEQUENCE; fetches an MSA from the public ColabFold server (set COLABFOLD_USER_AGENT)."""
 import io
 import json
 import os
@@ -20,7 +11,7 @@ import urllib.request
 HOST = "https://api.colabfold.com"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INPUTS = os.path.join(REPO, "alphafold_inputs")
-# Alignments the server returns for mode "env": UniRef30, and environmental databases.
+# alignments returned for mode env
 A3M_FILES = ("uniref.a3m", "bfd.mgnify30.metaeuk30.smag30.a3m")
 QUERY_ID = 101  # how the server labels the (single) query in its results
 
@@ -76,7 +67,7 @@ def fetch_msa(name, sequence):
         for member in tar.getmembers():
             if member.name in A3M_FILES:
                 text = tar.extractfile(member).read().decode()
-                # Queries are separated by NUL bytes; there is only one query here.
+                # queries are NUL-separated
                 with open(os.path.join(out_dir, member.name), "w") as f:
                     f.write(text.replace("\x00", ""))
     missing = [p for p in paths if not os.path.exists(p)]

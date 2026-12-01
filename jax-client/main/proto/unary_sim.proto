@@ -1,4 +1,4 @@
-//protocol for unary sim client-server interaction between JAX and simulation interface
+// JAX plugin <-> gateway protocol
 syntax = "proto3";
 
 package simulator;

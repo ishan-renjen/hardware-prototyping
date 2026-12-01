@@ -1,8 +1,6 @@
 `timescale 1ns/1ps
 
-// WIDTH-bit ripple-carry adder (device 5, "ripple_adder"). The carry ripples
-// from bit 0 to bit WIDTH-1 through one full adder per bit; c[i] is the carry
-// into bit i, so the testbench can watch the chain.
+// ripple-carry adder; c[i] carries into bit i (device 5)
 module ripple_adder #(
     parameter WIDTH = 32
 ) (

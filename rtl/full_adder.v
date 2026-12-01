@@ -1,7 +1,6 @@
 `timescale 1ns/1ps
 
-// One full adder from five gates, the same equations as
-// grpc-server/arithmetic_units.py:full_adder.
+// five-gate full adder
 module full_adder (
     input  wire a,
     input  wire b,

@@ -1,14 +1,4 @@
-"""Co-simulated vs GPU AlphaFold prediction vs the experimental structure, with confidence.
-
-    python test-programs/alphafold_compare.py ubiquitin [--truth alphafold_inputs/ubiquitin/1ubq.pdb]
-
-Reads alphafold_outputs/<name>/device.pdb (Evoformer blocks co-simulated through the
-plugin) and host.pdb (plain JAX on the GPU), both written by alphafold_run.py with pLDDT
-in the B-factor column, and the ground truth. Writes to alphafold_outputs/<name>/:
-  compare_structures.png   three cartoons in one orientation: co-sim, GPU, ground truth;
-                           predictions coloured by pLDDT, both superposed on the truth
-  compare_confidence.png   per-residue pLDDT, co-sim vs GPU, and their difference
-"""
+"""Figures: co-sim vs GPU vs ground-truth structure, and per-residue pLDDT."""
 import argparse
 import os
 
@@ -39,14 +29,14 @@ def main():
     for s in preds.values():
         assert np.array_equal(s["num"], truth["num"]), "residue numbering differs from the ground truth"
 
-    # One orientation for all three: the truth's view frame, predictions superposed onto it.
+    # one orientation: predictions superposed on the truth
     truth_xyz = view_frame(truth["CA"])
     views, rmsd = {}, {}
     for label, s in preds.items():
         r, t = kabsch(s["CA"], truth_xyz)
         views[label] = s["CA"] @ r + t
         rmsd[label] = np.sqrt(((views[label] - truth_xyz) ** 2).sum(1).mean())
-    lo = 2 * CONFIDENT - 100  # equal arms around the midpoint keep the scale linear; lower values clip
+    lo = 2 * CONFIDENT - 100  # symmetric about the midpoint; lower values clip
     norm = matplotlib.colors.Normalize(lo, 100, clip=True)
 
     fig = plt.figure(figsize=(15, 5.6), dpi=170)
@@ -69,7 +59,7 @@ def main():
     plt.close(fig)
     print(f"wrote {os.path.relpath(path, REPO)}")
 
-    # Confidence across the protein: one measure per axis, no dual scale.
+    # per-residue confidence
     num = truth["num"]
     cosim, gpu = preds["co-simulated"]["plddt"], preds["GPU"]["plddt"]
     fig, (ax, dax) = plt.subplots(2, 1, figsize=(11, 5.6), dpi=170, sharex=True,
@@ -84,7 +74,7 @@ def main():
     ax.set_ylabel("pLDDT", fontsize=9, color=INK)
     ax.legend(frameon=False, fontsize=8.5, loc="lower left")
     ax.set_title(f"{args.name}: per-residue confidence, co-simulated vs GPU "
-                 f"(lines overlap where the runs agree)", fontsize=11, color=INK, loc="left")
+                 "(lines overlap where the runs agree)", fontsize=11, color=INK, loc="left")
     diff = np.abs(cosim - gpu)
     dax.bar(num, diff, width=0.7, color=MUTED)
     dax.set_ylabel("|Δ pLDDT|", fontsize=9, color=INK)
@@ -103,7 +93,7 @@ def main():
     fig.savefig(path, facecolor="white", bbox_inches="tight")
     plt.close(fig)
     print(f"wrote {os.path.relpath(path, REPO)}")
-    print(f"Cα RMSD to ground truth: " + ", ".join(f"{k} {v:.3f} Å" for k, v in rmsd.items())
+    print("Cα RMSD to ground truth: " +", ".join(f"{k} {v:.3f} Å" for k, v in rmsd.items())
           + f"; max |Δ pLDDT| {diff.max():.2e}")
 
 

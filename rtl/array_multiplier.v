@@ -1,10 +1,6 @@
 `timescale 1ns/1ps
 
-// Shift-and-add array multiplier (device 7, "array_multiplier"), low WIDTH bits
-// of the product. Row i gates the partial product (a << i) with bit i of b and
-// accumulates it through its own ripple-carry adder, so the rows form a
-// WIDTH x WIDTH array of full adders. The low bits of a two's-complement
-// product are the same signed or unsigned, so this is also int32 multiply.
+// shift-and-add array multiplier, low WIDTH bits (device 7)
 module array_multiplier #(
     parameter WIDTH = 32
 ) (

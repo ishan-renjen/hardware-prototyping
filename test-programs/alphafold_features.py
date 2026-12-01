@@ -1,12 +1,4 @@
-"""Turns a cached MSA into AlphaFold 2 model inputs, using AlphaFold's own pipeline.
-
-python alphafold_features.py ubiquitin [model_name]
-
-Reads alphafold_inputs/<name>/ (written by alphafold_msa.py) and writes
-alphafold_inputs/<name>/features_<model_name>.npz. Feature processing is
-AlphaFold's TensorFlow code, so this runs as a separate step. The default model,
-model_3, does not use templates, so no template search or PDB database is needed.
-"""
+"""Usage: python alphafold_features.py NAME [MODEL]; writes alphafold_inputs/NAME/features_MODEL.npz."""
 import os
 import sys
 

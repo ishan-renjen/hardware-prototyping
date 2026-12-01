@@ -170,7 +170,7 @@ namespace xla
       absl::StatusOr<std::unique_ptr<PjRtBuffer>> in = MakeF32Buffer(data, {4});
       ASSERT_TRUE(in.ok()) << in.status();
 
-      // The fixture's device has no transport, so Execute must fail cleanly, not crash.
+      // no transport: Execute must fail cleanly
       PjRtBuffer *args[] = {in->get()};
       auto result = exe.ExecuteSharded(args, device(), ExecuteOptions());
       EXPECT_EQ(result.status().code(), absl::StatusCode::kFailedPrecondition);

@@ -24,8 +24,7 @@ namespace
 GrpcTransport::GrpcTransport(const std::string &target)
 {
     grpc::ChannelArguments args;
-    // -1 lifts gRPC's own limit (4 MB by default). A protobuf message still cannot
-    // exceed 2 GiB, so that is the ceiling for one Execute call's tensors combined.
+    // -1: no gRPC size limit (protobuf still caps at 2 GiB)
     args.SetMaxReceiveMessageSize(-1);
     args.SetMaxSendMessageSize(-1);
     stub_ = simulator::Simulator::NewStub(
@@ -64,8 +63,7 @@ void GrpcTransport::Execute(int device, uint64_t seq, absl::string_view module,
                                   view.data.size());
     }
 
-    // gRPC aborts the process if asked to send a message protobuf cannot serialize,
-    // so turn an oversized request into an ordinary error here.
+    // oversized requests become errors, not aborts
     const size_t request_bytes = call->request.ByteSizeLong();
     if (request_bytes > static_cast<size_t>(std::numeric_limits<int32_t>::max()))
     {

@@ -1,10 +1,4 @@
-"""Co-simulates three AlphaFold 2 Evoformer blocks on the 'alphafold' device.
-
-For each block this prints the hardware contract (operand order, shapes, sizes), then
-runs AlphaFold's own module with and without the block on the device and compares.
-Run with --full to add one run at N_res = 256.
-Needs the alphafold submodule; real weights are used if alphafold_params/ is present.
-"""
+"""AlphaFold Evoformer blocks on the alphafold device vs on the host (--full adds N_res=256)."""
 import os
 import sys
 
@@ -18,7 +12,7 @@ import numpy as np
 from alphafold.model import config, data, layer_stack, modules, prng
 from offload_haiku import offload_haiku_modules
 
-# Full float32 matmuls if the model itself runs on a GPU (see README).
+# full float32 matmuls on GPU
 jax.config.update("jax_default_matmul_precision", "float32")
 
 PARAMS_DIR = os.path.join(REPO, 'alphafold_params')
@@ -31,7 +25,7 @@ gc = cfg.model.global_config
 C_MSA = cfg.model.embeddings_and_evoformer.msa_channel
 C_PAIR = cfg.model.embeddings_and_evoformer.pair_channel
 
-# Haiku module name -> (program on the device, how to build the module, which input it takes)
+# module name -> (program, builder, input)
 BLOCKS = {
     'pair_transition': ('transition', lambda: modules.Transition(
         evo.pair_transition, gc, name='pair_transition'), 'pair'),
@@ -69,7 +63,7 @@ def block_models(name):
     return hk.without_apply_rng(hk.transform(plain)), hk.without_apply_rng(hk.transform(offloaded))
 
 def randomised(params, seed=2):
-    # Fresh AlphaFold initialisation zeroes each block's last layer, so randomise everything.
+    # randomise all weights (init zeroes last layers)
     leaves, treedef = jax.tree.flatten(params)
     keys = jax.random.split(jax.random.key(seed), len(leaves))
     return jax.tree.unflatten(treedef, [p + 0.1 * jax.random.normal(k, p.shape) for p, k in zip(leaves, keys)])
@@ -126,8 +120,7 @@ for name, (program, _, kind) in BLOCKS.items():
         diff = float(jnp.max(jnp.abs(jax.jit(offloaded.apply)(weights, big_act, big_mask) - want)))
         print(f"  N_res=256, jit: max abs difference from AlphaFold {diff:.1e}")
 
-# The blocks inside AlphaFold's own Evoformer stack: its EvoformerIteration, repeated by
-# its layer_stack, with the attention modules left on the host.
+# main Evoformer stack; attention stays on the host
 LAYERS = 2
 def evoformer_stack(msa, pair, msa_mask, pair_mask):
     iteration = modules.EvoformerIteration(evo, gc, is_extra_msa=False, name='evoformer_iteration')

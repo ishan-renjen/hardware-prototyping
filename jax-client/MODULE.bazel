@@ -1,8 +1,6 @@
 module(name = "fpga_prototyping")
 
-###############################################################################
 # XLA
-###############################################################################
 
 bazel_dep(name = "xla")
 
@@ -22,28 +20,13 @@ archive_override(
     urls = ["https://github.com/google-ml-infra/rules_ml_toolchain/archive/e8709f15382e4da1de5ca15672cb4412da3d989d.tar.gz"],
 )
 
-# Direct dep so //main can name absl targets; same version and repo_name as
-# XLA's own MODULE.bazel.
+# direct dep so //main can name absl targets (XLA's version)
 bazel_dep(name = "abseil-cpp", version = "20260526.0", repo_name = "com_google_absl")
 bazel_dep(name = "googletest", dev_dependency = True)
 bazel_dep(name = "grpc", version = "1.81.0")
 bazel_dep(name = "protobuf", version = "32.1")
 
-###############################################################################
-# Mirrored XLA overrides
-#
-# Bzlmod only honors *_override directives declared by the root module, so every
-# override in @xla's own MODULE.bazel is silently dropped when XLA is consumed
-# as a dependency. XLA's BUILD files depend on the patched rules (e.g. the
-# `plugin_flags` attribute that third_party/grpc/grpc.patch adds to
-# `generate_cc`), so these have to be repeated here verbatim.
-#
-# The patch files under //third_party are verbatim copies of XLA's own, taken
-# from the commit pinned above; Bazel rejects patch labels outside the root
-# repo, so they cannot simply be referenced as @xla//third_party/...
-#
-# Keep both this list and the copied patches in sync when bumping XLA.
-###############################################################################
+# XLA's overrides, mirrored (bzlmod drops a dependency's)
 
 single_version_override(
     module_name = "grpc",
