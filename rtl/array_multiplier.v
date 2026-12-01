@@ -1,5 +1,4 @@
 `timescale 1ns/1ps
-`include "gate_delays.vh"
 
 // Shift-and-add array multiplier (device 7, "array_multiplier"), low WIDTH bits
 // of the product. Row i gates the partial product (a << i) with bit i of b and
@@ -21,7 +20,7 @@ module array_multiplier #(
         for (i = 0; i < WIDTH; i = i + 1) begin : row
             wire [WIDTH-1:0] shifted = a << i;
             wire [WIDTH-1:0] partial;
-            and #(`T_AND) g_pp [WIDTH-1:0] (partial, shifted, {WIDTH{b[i]}});
+            and g_pp [WIDTH-1:0] (partial, shifted, {WIDTH{b[i]}});
             ripple_adder #(.WIDTH(WIDTH)) adder (
                 .a(acc[i]), .b(partial), .cin(1'b0), .sum(acc[i+1]), .cout());
         end

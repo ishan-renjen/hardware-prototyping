@@ -119,11 +119,10 @@ class GatewayTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.server = grpc.server(
-            futures.ThreadPoolExecutor(max_workers=8),
-            options=[("grpc.max_receive_message_length", server.MAX_MSG),
-                     ("grpc.max_send_message_length", server.MAX_MSG)])
-        unary_sim_pb2_grpc.add_SimulatorServicer_to_server(server.Gateway(), cls.server)
+        # The gateway routes; each device runs in its own process, as in server.serve().
+        cls.devices, routes = server.start_devices()
+        cls.server = grpc.server(futures.ThreadPoolExecutor(max_workers=8), options=server.CHANNEL_OPTIONS)
+        server.add_gateway(cls.server, routes)
         port = cls.server.add_insecure_port("127.0.0.1:0")
         cls.server.start()
         cls.channel = grpc.insecure_channel(f"127.0.0.1:{port}")
@@ -134,6 +133,7 @@ class GatewayTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.channel.close()
         cls.server.stop(None)
+        server.stop_devices(cls.devices)
 
     def execute(self, device, module, *inputs):
         seq = self.seq.get(device, 0)

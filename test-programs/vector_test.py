@@ -2,7 +2,7 @@ import jax
 import jax.numpy as jnp
 from offload import offload
 
-# One "vector" device hosts every module below; see COMPONENTS in grpc-server/server.py.
+# One "vector" device hosts every module below; see DEVICES in grpc-server/devices.py.
 
 @offload(kind='vector', program='vec_add', check=True)
 def vec_add(x, y): return x + y

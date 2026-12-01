@@ -62,6 +62,7 @@ class Recorder:
 
     def __init__(self, out_dir, trace_layers, last_pass, timeline=None):
         self.counts = collections.Counter()
+        self.enabled = True  # off for the timed run, so recording does not count against it
         self.timeline, self.last_call = timeline, None
         self.trace_layers, self.last_pass = set(trace_layers), last_pass
         self.trace_dir = os.path.join(out_dir, 'traces')
@@ -71,6 +72,8 @@ class Recorder:
         self.csv.writerow(['pass', 'layer', 'module', 'tensor', 'shape', 'min', 'max', 'mean', 'abs_max'])
 
     def __call__(self, program, args, result, reference):
+        if not self.enabled:
+            return
         weights, *inputs = args
         # The module is named in its weights' full Haiku names.
         module = next(iter(weights)).split(MAIN_STACK)[1].split('/')[0]
@@ -152,23 +155,32 @@ def main():
     rng = jax.random.key(0)
     num_res = feat['aatype'].shape[1]
     print(f'{opts.name}: {num_res} residues, {MODEL}, {opts.num_recycle + 1} passes of {NUM_LAYERS} '
-          f'Evoformer layers, {len(BLOCKS)} blocks per layer on the device')
+          f'Evoformer layers, {len(BLOCKS)} blocks per layer on the device; JAX backend: {jax.default_backend()}')
     results = {}
     for label, fn in (('host', forward), ('device', forward_on_device)):
         if label == 'device' and timeline is not None:
             timeline.header(executing='gateway, live AlphaFold run with real weights',
                             source=os.path.relpath(feature_path, REPO), host_label='since prev')
-        start = time.time()
-        out = jax.jit(hk.transform(fn).apply)(params, rng, feat)
-        out = jax.tree.map(np.asarray, out)
-        results[label] = out
+        # compile, one warm-up run (the device one also records traces), then the timed run
+        start = time.perf_counter()
+        compiled = jax.jit(hk.transform(fn).apply).lower(params, rng, feat).compile()
+        compile_s = time.perf_counter() - start
+        recorder.enabled = True
+        jax.block_until_ready(compiled(params, rng, feat))
         if label == 'device' and timeline is not None:
             timeline.finish()
+        recorder.enabled = False
+        start = time.perf_counter()
+        out = jax.block_until_ready(compiled(params, rng, feat))
+        run_s = time.perf_counter() - start
+        out = jax.tree.map(np.asarray, out)
+        results[label] = out
         plddt = confidence.compute_plddt(out['predicted_lddt']['logits'])
         prot = protein.from_prediction(feat, out, b_factors=np.repeat(plddt[:, None], 37, axis=-1))
         with open(os.path.join(out_dir, f'{label}.pdb'), 'w') as f:
             f.write(protein.to_pdb(prot))
-        print(f'{label} run: {time.time() - start:.0f}s, mean pLDDT {plddt.mean():.1f}')
+        print(f'{label} run: compile {compile_s:.1f}s, execute {run_s:.2f}s (after a warm-up run), '
+              f'mean pLDDT {plddt.mean():.1f}')
     recorder.close()
 
     host, device = results['host'], results['device']
